@@ -30,13 +30,23 @@ Build first with `cargo build --release`; `run.sh` does both.
 On the affected llvmpipe, the process exits with signal 11 (139) before it can
 print `dispatch returned`; `dmesg` reports a general-protection fault in the
 JIT'd shader, with the descriptor's high word (`0x4000ffff`) and `0xfffffffc`
-in the registers. `GALLIUM_OVERRIDE_CPU_CAPS=sse2` reproduces the same way.
-Native, `avx2` and `avx512f` complete and print `dispatch returned, output = 0`.
-An RX 7900 XT / AMD proprietary driver also completes with output 0.
+in the registers.
+
+The public CI run (`ubuntu-24.04`, Mesa `25.2.8-0ubuntu0.24.04.5`, LLVM
+`20.1.2`, Vulkan `1.4.318`) reproduced it **3/3**:
+
+| caps | result |
+|---|---|
+| `GALLIUM_OVERRIDE_CPU_CAPS=avx` | SIGSEGV, exit 139 |
+| `GALLIUM_OVERRIDE_CPU_CAPS=sse2` | SIGSEGV, exit 139 |
+| default caps on the runner | SIGSEGV, exit 139 |
 
 The full program this was reduced from (a MUBUF test with the same guarded
-load) reproduced 5/5 under `avx` and `sse2`, and passed 0/300 native runs. The
-minimal module is the reduction; it assembles and passes
+load) reproduced 5/5 under `avx` and `sse2`, and passed 0/300 native runs on a
+CPU with AVX2/AVX512. The caps decide whether llvmpipe reaches the faulting
+lowering. An RX 7900 XT / AMD proprietary driver completes with output 0.
+
+The minimal module is the reduction; it assembles and passes
 `spirv-val --target-env vulkan1.3`, and runs on the AMD driver.
 
 ## What the shader does

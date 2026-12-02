@@ -36,7 +36,11 @@ jobs:
           code=$?
           echo "sse2 exit=$code"
           test "$code" -eq 139
-      - name: Native (expected pass)
+      - name: Default caps (expected SIGSEGV on this runner)
         run: |
+          set +e
           export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
           ./target/release/mesa-llvmpipe-physical-load shader.comp.spv
+          code=$?
+          echo "native exit=$code"
+          test "$code" -eq 139
