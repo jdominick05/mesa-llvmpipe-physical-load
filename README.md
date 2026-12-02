@@ -38,20 +38,24 @@ with output 0 under the same `GALLIUM_OVERRIDE_CPU_CAPS=avx`. That isolates
 the crash to the guarded load, not the runner.
 
 The public CI run
-([46879354246](https://github.com/jdominick05/mesa-llvmpipe-physical-load/actions/runs/46879354246),
+([46881360725](https://github.com/jdominick05/mesa-llvmpipe-physical-load/actions/runs/46881360725),
 `ubuntu-24.04`, Mesa `25.2.8-0ubuntu0.24.04.5`, LLVM `20.1.2`, Vulkan
-`1.4.318`) reproduced it **3/3**:
+`1.4.318`) reproduces it **3/3**, with the control passing:
 
-| caps | result |
+| case | result |
 |---|---|
+| `--valid` control, `avx` | output 0, exit 0 |
 | `GALLIUM_OVERRIDE_CPU_CAPS=avx` | SIGSEGV, exit 139 |
 | `GALLIUM_OVERRIDE_CPU_CAPS=sse2` | SIGSEGV, exit 139 |
 | default caps on the runner | SIGSEGV, exit 139 |
 
-The full program this was reduced from (a MUBUF test with the same guarded
-load) reproduced 5/5 under `avx` and `sse2`, and passed 0/300 native runs on a
-CPU with AVX2/AVX512. The caps decide whether llvmpipe reaches the faulting
-lowering. An RX 7900 XT / AMD proprietary driver completes with output 0.
+The runner is an **AMD EPYC 9V74** (4 vCPUs, 48-bit physical and virtual
+addresses; flags include `avx`, `avx2`, `fma`, but not `avx512f`). llvmpipe's
+default caps there report `llvmpipe (LLVM 20.1.2, 256 bits)` — AVX2 — and still
+fault. On a machine with AVX512, the full program this was reduced from
+(a MUBUF test with the same guarded load) passed 0/300 native runs; it
+reproduced 5/5 under `avx` and `sse2`. An RX 7900 XT / AMD proprietary driver
+completes with output 0.
 
 The minimal module is the reduction; it assembles and passes
 `spirv-val --target-env vulkan1.3`, and runs on the AMD driver.
