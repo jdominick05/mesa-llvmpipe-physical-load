@@ -21,8 +21,9 @@ fn main() -> Result<()> {
         .windows(2)
         .find(|w| w[0] == "--device")
         .and_then(|w| w[1].parse::<usize>().ok());
+    let valid = args.iter().any(|a| a == "--valid");
     let words = read_spirv(path)?;
-    unsafe { run(&words, device_index) }
+    unsafe { run(&words, device_index, valid) }
 }
 
 fn read_spirv(path: &str) -> Result<Vec<u32>> {
@@ -37,7 +38,7 @@ fn read_spirv(path: &str) -> Result<Vec<u32>> {
     Ok(words)
 }
 
-unsafe fn run(words: &[u32], device_index: Option<usize>) -> Result<()> {
+unsafe fn run(words: &[u32], device_index: Option<usize>, valid: bool) -> Result<()> {
     let entry = ash::Entry::load()?;
     let app = vk::ApplicationInfo::default().api_version(vk::make_api_version(0, 1, 3, 0));
     let instance_info = vk::InstanceCreateInfo::default().application_info(&app);
@@ -75,7 +76,9 @@ unsafe fn run(words: &[u32], device_index: Option<usize>) -> Result<()> {
     // Output storage buffer, 4 bytes.
     let buffer_info = vk::BufferCreateInfo::default()
         .size(4)
-        .usage(vk::BufferUsageFlags::STORAGE_BUFFER)
+        .usage(
+            vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
+        )
         .sharing_mode(vk::SharingMode::EXCLUSIVE);
     let buffer = device.create_buffer(&buffer_info, None)?;
     let req = device.get_buffer_memory_requirements(buffer);
@@ -92,6 +95,15 @@ unsafe fn run(words: &[u32], device_index: Option<usize>) -> Result<()> {
     device.bind_buffer_memory(buffer, memory, 0)?;
     let map = device.map_memory(memory, 0, req.size, vk::MemoryMapFlags::empty())? as *mut u8;
     std::ptr::write_bytes(map, 0, 4);
+
+    let address_info = vk::BufferDeviceAddressInfo::default().buffer(buffer);
+    let buffer_address = device.get_buffer_device_address(&address_info);
+    if valid {
+        anyhow::ensure!(
+            buffer_address < (1u64 << 48),
+            "control buffer address {buffer_address:#x} is not below 2^48"
+        );
+    }
 
     let bindings = [vk::DescriptorSetLayoutBinding::default()
         .binding(0)
@@ -164,7 +176,11 @@ unsafe fn run(words: &[u32], device_index: Option<usize>) -> Result<()> {
         &[set],
         &[],
     );
-    let address: u64 = 1u64 << 48;
+    let address: u64 = if valid { buffer_address } else { 1u64 << 48 };
+    println!(
+        "{} address: {address:#x}",
+        if valid { "control" } else { "fault" }
+    );
     device.cmd_push_constants(
         cmd,
         pipeline_layout,
@@ -180,7 +196,10 @@ unsafe fn run(words: &[u32], device_index: Option<usize>) -> Result<()> {
     device.device_wait_idle()?;
 
     let value = std::ptr::read_unaligned(map as *const u32);
-    println!("dispatch returned, output = {value}");
+    println!(
+        "dispatch returned, output = {value} ({})",
+        if valid { "valid address" } else { "fault address" }
+    );
 
     device.destroy_command_pool(cmd_pool, None);
     device.destroy_pipeline(pipeline, None);

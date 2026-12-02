@@ -28,9 +28,14 @@ GALLIUM_OVERRIDE_CPU_CAPS=avx \
 Build first with `cargo build --release`; `run.sh` does both.
 
 On the affected llvmpipe, the process exits with signal 11 (139) before it can
-print `dispatch returned`; `dmesg` reports a general-protection fault in the
-JIT'd shader, with the descriptor's high word (`0x4000ffff`) and `0xfffffffc`
-in the registers.
+print `dispatch returned`. The runner pushes `1 << 48`, a non-canonical x86-64
+address (bit 48 set), which is a general-protection fault rather than a page
+fault.
+
+The same binary with `--valid` pushes the output buffer's device address
+instead; the guard is true, the load reads zero, and the dispatch completes
+with output 0 under the same `GALLIUM_OVERRIDE_CPU_CAPS=avx`. That isolates
+the crash to the guarded load, not the runner.
 
 The public CI run
 ([46879354246](https://github.com/jdominick05/mesa-llvmpipe-physical-load/actions/runs/46879354246),

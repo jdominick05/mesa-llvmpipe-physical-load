@@ -19,7 +19,15 @@ jobs:
         run: |
           export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
           vulkaninfo --summary
+      - name: Show the CPU
+        run: |
+          lscpu
+          grep -m1 '^flags' /proc/cpuinfo
       - run: cargo build --release
+      - name: Control (valid address, expected pass)
+        run: |
+          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+          GALLIUM_OVERRIDE_CPU_CAPS=avx ./target/release/mesa-llvmpipe-physical-load shader.comp.spv --valid
       - name: AVX (expected SIGSEGV)
         run: |
           set +e
