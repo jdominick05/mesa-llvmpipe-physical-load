@@ -32,8 +32,10 @@ print `dispatch returned`; `dmesg` reports a general-protection fault in the
 JIT'd shader, with the descriptor's high word (`0x4000ffff`) and `0xfffffffc`
 in the registers.
 
-The public CI run (`ubuntu-24.04`, Mesa `25.2.8-0ubuntu0.24.04.5`, LLVM
-`20.1.2`, Vulkan `1.4.318`) reproduced it **3/3**:
+The public CI run
+([46879354246](https://github.com/jdominick05/mesa-llvmpipe-physical-load/actions/runs/46879354246),
+`ubuntu-24.04`, Mesa `25.2.8-0ubuntu0.24.04.5`, LLVM `20.1.2`, Vulkan
+`1.4.318`) reproduced it **3/3**:
 
 | caps | result |
 |---|---|
