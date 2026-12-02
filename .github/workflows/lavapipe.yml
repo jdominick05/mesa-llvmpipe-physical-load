@@ -1,0 +1,42 @@
+name: lavapipe-repro
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  repro:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mesa-vulkan-drivers vulkan-tools libvulkan1
+      - name: Show the driver
+        run: |
+          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+          vulkaninfo --summary
+      - run: cargo build --release
+      - name: AVX (expected SIGSEGV)
+        run: |
+          set +e
+          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+          GALLIUM_OVERRIDE_CPU_CAPS=avx ./target/release/mesa-llvmpipe-physical-load shader.comp.spv
+          code=$?
+          echo "avx exit=$code"
+          test "$code" -eq 139
+      - name: SSE2 (expected SIGSEGV)
+        run: |
+          set +e
+          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+          GALLIUM_OVERRIDE_CPU_CAPS=sse2 ./target/release/mesa-llvmpipe-physical-load shader.comp.spv
+          code=$?
+          echo "sse2 exit=$code"
+          test "$code" -eq 139
+      - name: Native (expected pass)
+        run: |
+          export VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+          ./target/release/mesa-llvmpipe-physical-load shader.comp.spv

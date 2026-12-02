@@ -1,0 +1,9 @@
+[package]
+name = "mesa-llvmpipe-physical-load"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ash = { version = "0.38", features = ["loaded"] }
+anyhow = "1"

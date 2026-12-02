@@ -1,0 +1,55 @@
+; A minimal guarded PhysicalStorageBuffer load for llvmpipe's JIT.
+; The push constant holds a non-canonical address (1 << 48); the branch is
+; false at runtime, so the load must never execute. llvmpipe 25.2.8 (LLVM
+; 20.1.2) with GALLIUM_OVERRIDE_CPU_CAPS=avx or sse2 emits the load anyway
+; and faults.
+;
+; Assemble: spirv-as --target-env vulkan1.3 -o shader.comp.spv shader.comp.spvasm
+; Validate: spirv-val --target-env vulkan1.3 shader.comp.spv
+               OpCapability Shader
+               OpCapability Int64
+               OpCapability PhysicalStorageBufferAddresses
+               OpExtension "SPV_KHR_physical_storage_buffer"
+               OpMemoryModel PhysicalStorageBuffer64 GLSL450
+               OpEntryPoint GLCompute %main "main" %out %pc
+               OpExecutionMode %main LocalSize 1 1 1
+               OpDecorate %out_struct Block
+               OpMemberDecorate %out_struct 0 Offset 0
+               OpDecorate %out DescriptorSet 0
+               OpDecorate %out Binding 0
+               OpDecorate %pc_struct Block
+               OpMemberDecorate %pc_struct 0 Offset 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %uint = OpTypeInt 32 0
+        %u64 = OpTypeInt 64 0
+       %bool = OpTypeBool
+     %uint_0 = OpConstant %uint 0
+      %u64_0 = OpConstant %u64 0
+      %limit = OpConstant %u64 281474976710656
+ %out_struct = OpTypeStruct %uint
+    %out_ptr = OpTypePointer StorageBuffer %out_struct
+        %out = OpVariable %out_ptr StorageBuffer
+  %pc_struct = OpTypeStruct %u64
+     %pc_ptr = OpTypePointer PushConstant %pc_struct
+         %pc = OpVariable %pc_ptr PushConstant
+ %pc_u64_ptr = OpTypePointer PushConstant %u64
+ %sb_uint_ptr = OpTypePointer StorageBuffer %uint
+%psb_uint_ptr = OpTypePointer PhysicalStorageBuffer %uint
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+     %addr_p = OpAccessChain %pc_u64_ptr %pc %uint_0
+       %addr = OpLoad %u64 %addr_p
+         %ok = OpULessThan %bool %addr %limit
+               OpSelectionMerge %merge None
+               OpBranchConditional %ok %load %merge
+       %load = OpLabel
+        %ptr = OpConvertUToPtr %psb_uint_ptr %addr
+        %val = OpLoad %uint %ptr Aligned 4
+               OpBranch %merge
+      %merge = OpLabel
+        %phi = OpPhi %uint %uint_0 %entry %val %load
+      %out_p = OpAccessChain %sb_uint_ptr %out %uint_0
+               OpStore %out_p %phi
+               OpReturn
+               OpFunctionEnd
